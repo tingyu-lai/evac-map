@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全臺防災疏散資源查詢平台</title>
+<meta name="description" content="全臺避難收容處所、易成孤島聚落、老人福利機構、土石流與崩塌潛勢、淹水潛勢，以及道路穿越潛勢區與斷路孤立分析的查詢平台，並回顧高雄桃源、臺東海端、桃園復興最近一次孤島事件。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css?v=56">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>全臺防災疏散資源查詢平台</h1>
+    <p class="sub">疏散對象、收容據點與土砂、淹水、孤島風險整合查詢</p>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-daily" data-mode="daily" aria-selected="true">一般查詢</button>
+    <button role="tab" id="tab-events" data-mode="events" aria-selected="false">近期災害事件</button>
+    <button role="tab" id="tab-about" data-mode="about" aria-selected="false">資料說明</button>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="搜尋縣市、鄉鎮、收容所、聚落、機構" autocomplete="off" aria-label="搜尋">
+    <ul id="results" class="results" hidden></ul>
+  </div>
+</header>
+
+<main class="layout">
+  <aside id="side" class="side">
+    <button id="sheet" class="sheet" aria-expanded="true" aria-controls="side">收合面板</button>
+
+    <!-- 一般查詢 -->
+    <section id="panel-daily" class="panel">
+      <div class="block">
+        <h2>災害類型</h2>
+        <div class="seg hz" id="hz-seg" role="group" aria-label="災害類型">
+          <button data-hz="slope" aria-pressed="true">土砂<small>土石流、崩塌</small></button>
+          <button data-hz="flood" aria-pressed="false">淹水<small>24 小時 500 毫米</small></button>
+        </div>
+        <p class="scope" id="scope">目前顯示<b>土砂災害</b>判斷：颱風、豪雨引發的土石流與崩塌。地震、海嘯不在本平台範圍。</p>
+        <h2>選擇範圍</h2>
+        <div class="row2">
+          <label>縣市<select id="sel-county"><option value="">全臺</option></select></label>
+          <label>鄉鎮市區<select id="sel-town" disabled><option value="">全部</option></select></label>
+        </div>
+        <div id="summary" class="stats"></div>
+        <p id="summary-note" class="note"></p>
+      </div>
+
+      <div class="block">
+        <h2>查詢主題</h2>
+        <div class="roles" id="roles">
+          <button data-role="all" aria-pressed="true">全部圖層</button>
+          <button data-role="officer" aria-pressed="false">收容盤點</button>
+          <button data-role="chief" aria-pressed="false">村里應變</button>
+          <button data-role="welfare" aria-pressed="false">社福長照</button>
+          <button data-role="public" aria-pressed="false">避難查詢</button>
+        </div>
+        <p id="role-tip" class="note"></p>
+      </div>
+
+      <div class="block" id="flood-block" hidden>
+        <div class="head-row">
+          <h2>淹水檢核清單</h2>
+          <button id="flood-csv" class="ghost">下載 CSV</button>
+        </div>
+        <h3>登記為水災收容所，但位於淹水潛勢<span id="flood-sh-n"></span></h3>
+        <p class="note">名冊「適用災害類別」填有水災，點位卻在淹水 0.5 公尺以上範圍。建議縣市重新檢視（多樓層建物的高樓層仍可能可用）。CSV 為這份清單。</p>
+        <ol id="flood-sh" class="list prio"></ol>
+        <h3>位於淹水潛勢的醫院<span id="flood-hosp-n"></span></h3>
+        <ol id="flood-hosp" class="list"></ol>
+      </div>
+
+      <div class="block">
+        <h2>附近哪裡能避難？</h2>
+        <button id="locate" class="primary">用我的位置找收容所</button>
+        <p class="note">也可以在地圖上任一點按右鍵（手機長按）查附近收容所。</p>
+        <ol id="nearby" class="list"></ol>
+      </div>
+
+      <div class="block">
+        <div class="head-row">
+          <h2>優先撤離清單</h2>
+          <button id="csv" class="ghost">下載 CSV</button>
+        </div>
+        <p class="note" id="prio-note">依重大傷病者、長者、嬰幼兒、步行時間與是否靠近土砂潛勢排序。只涵蓋易成孤島地區（原住民族地區）與老人福利機構。</p>
+        <div class="seg" id="list-kind">
+          <button data-kind="st" aria-pressed="true">聚落</button>
+          <button data-kind="ltc" aria-pressed="false">機構</button>
+        </div>
+        <ol id="prio" class="list prio"></ol>
+      </div>
+
+      <div class="block">
+        <h2>即時土石流警戒</h2>
+        <div id="live" class="live">讀取中…</div>
+      </div>
+    </section>
+
+    <!-- 近期災害事件 -->
+    <section id="panel-events" class="panel" hidden>
+      <div class="block">
+        <h2>災害形成孤島案例</h2>
+        <p class="note">依公開新聞資料彙整近期聯外交通中斷事件。因阻斷位置僅有文字說明，地圖改以受影響村里範圍標示。</p>
+        <div id="event-cards" class="cards"></div>
+      </div>
+      <div id="event-detail"></div>
+    </section>
+
+    <!-- 資料說明 -->
+    <section id="panel-about" class="panel" hidden>
+      <div class="block prose" id="about"></div>
+    </section>
+    <p id="foot-m" class="foot-m"></p>
+  </aside>
+
+  <div class="mapwrap">
+    <div id="map" role="region" aria-label="地圖"></div>
+    <div id="choro" class="choro">
+      <label for="choro-sel">村里著色</label>
+      <select id="choro-sel">
+        <option value="none">不著色</option>
+        <option value="cover">收容量涵蓋率</option>
+        <option value="pct65">65 歲以上比例</option>
+        <option value="hospkm">到醫院道路距離</option>
+        <option value="hosphz">到醫院沿途土砂潛勢交會點</option>
+        <option value="flpct" hidden>淹水潛勢面積比例</option>
+        <option value="flpop" hidden>淹水潛勢範圍內估計人口</option>
+      </select>
+      <div id="choro-legend"></div>
+    </div>
+    <div id="legend" class="legend"></div>
+    <div id="routebox" class="routebox" hidden></div>
+    <div id="loading" class="loading">載入資料中…</div>
+  </div>
+</main>
+
+<footer class="foot">
+  撤離以政府公告為準。淹水潛勢為情境模擬，不是預報。標「直線」的距離可能比實際路程短很多；標「道路」的是依 OpenStreetMap 道路網估算。<span id="foot-dates"></span>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js?v=56"></script>
+</body>
+</html>
